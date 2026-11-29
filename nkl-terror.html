@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nkl-terror</title>
+<style>
+*{box-sizing:border-box}body{background:#000;color:#fff;font-family:'Courier New',monospace;margin:0;padding:6px;text-align:center}
+h1{margin:2px;font-size:24px;color:#ff0000;text-shadow:2px 2px 0 #000,0 0 12px red;letter-spacing:2px;cursor:pointer}
+h1 span{color:#fff}
+#hud{max-width:480px;margin:0 auto;display:flex;justify-content:space-between;font-size:12px;background:#111;padding:6px;border:1px solid #333}
+#vidaBar{width:100px;height:12px;background:#333;display:inline-block} #vidaFill{height:100%;background:red;width:100%}
+#mision{max-width:480px;margin:6px auto;background:#111;border:1px solid red;padding:7px;font-size:12px;text-align:left;min-height:40px}
+canvas{background:#0a0a0a;border:3px solid #333;display:block;margin:6px auto;image-rendering:pixelated}
+.btn{background:#222;color:#fff;border:1px solid #555;border-radius:6px;padding:10px;font-size:16px;margin:2px;font-family:inherit}
+.btn.red{background:#c00;font-weight:900}.btn.green{background:#0a0;color:#fff;font-weight:900}
+#dialogo{max-width:480px;margin:6px auto;background:#fff;color:#000;padding:10px;display:none;text-align:left;border:3px solid #000}
+#dialogo b{color:red}
+#jump{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:100}
+#jump.on{display:flex;animation:shk .08s infinite}
+@keyframes shk{0%{transform:translate(3px,2px)}50%{transform:translate(-3px,-2px)}100%{transform:translate(2px,2px)}}
+#jump h2{color:red;font-size:48px;text-align:center;line-height:1;text-shadow:0 0 20px red;margin:0}
+#nota{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:90}
+#nota.on{display:flex}
+#notaBox{background:#fff;color:#000;padding:14px;max-width:340px;text-align:left}
+#panel{position:fixed;inset:0;background:rgba(0,0,0,.96);display:none;z-index:300;overflow:auto;padding:14px}
+#panel.on{display:block}
+#panel button{display:block;width:100%;margin:4px 0;text-align:left;padding:10px;background:#222;color:#fff;border:1px solid #555}
+#panel button.on{background:#0a0}
+#final{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:200;padding:16px;text-align:center}
+#final.on{display:flex}
+</style>
+</head>
+<body>
+<h1 onclick="tapTitulo()">NKL-TERROR</h1>
+<p style="font-size:11px;color:#888;margin:0">by nkl-studios y nkl-oficial | Terror Analógico 2D PIXEL | BETA</p>
+<div id="hud">
+<div>❤️ <span id="vidaTxt">100</span><div id="vidaBar"><div id="vidaFill"></div></div></div>
+<div>👻 FREDI: <b id="frediSt">NO ESTÁ</b></div>
+<div>⏱️ <span id="timer">30</span>s</div>
+<div>🎯 Misión <span id="mNum">1</span>/12</div>
+</div>
+<div id="mision">Cargando...</div>
+<canvas id="cv" width="480" height="360"></canvas>
+<div id="dialogo"><b id="diaNombre">...</b><p id="diaTexto">...</p><button class="btn green" onclick="cerrarDialogo()">CONTINUAR ▶️</button></div>
+<div>
+<button class="btn" onclick="mover(-12,0)">⬅️</button>
+<button class="btn" onclick="mover(0,-12)">⬆️</button>
+<button class="btn" onclick="mover(0,12)">⬇️</button>
+<button class="btn" onclick="mover(12,0)">➡️</button><br>
+<button class="btn green" onclick="hablar()">💬 HABLAR</button>
+<button class="btn" onclick="agarrar()">✋ AGARRAR / LEER</button>
+</div>
+<p style="font-size:11px;color:#666">Flechas o botones. HABLAR solo funciona si estás al lado de una persona. AGARRAR solo si estás al lado de un objeto.</p>
+
+<div id="jump"><div style="font-size:110px">🐻</div><h2>NO DEBISTE<br>JUGAR</h2><p style="color:red">-5 DE VIDA</p></div>
+<div id="nota"><div id="notaBox"><h3>📄 NOTA</h3><p id="notaTexto"></p><button class="btn red" style="width:100%" onclick="cerrarNota()">CERRAR ❌</button></div></div>
+
+<div id="panel"><h2 style="color:red">🔒 PANEL SECRETO - nkl-terror</h2><p>by nkl-studios y nkl-oficial</p><div id="panelBtns"></div><button class="btn red" style="background:red;font-size:20px" onclick="cerrarPanel()">❌ CERRAR PANEL SÍ O SÍ</button></div>
+
+<div id="final"><div id="finalAnim" style="font-size:60px"></div><p id="finalTxt" style="white-space:pre-line"></p><div id="finalCred" style="display:none;white-space:pre-line;font-size:13px"></div><button id="btnCerrarFinal" class="btn red" style="display:none" onclick="cerrarFinal()">❌ CERRAR</button><button id="btnReplay" class="btn green" style="display:none" onclick="location.reload()">🔁 VOLVER A JUGAR</button></div>
+
+<script>
+let cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let vida=100, px=240, py=300, inmortal=false, velocidad=1, frediVisible=false, frediX=80, frediY=80, timerFredi=30, jumpActivo=false, taps=0, hablandoCon=null;
+let objetos={nota:{x:310,y:180,tomada:false}, llave:{x:90,y:80,tomada:false}, linterna:{x:400,y:80,tomada:false}, zapato:{x:180,y:220,tomada:false}, llaveSotano:{x:420,y:280,tomada:false}};
+let npc={
+ vecina:{x:120,y:150,nombre:'VECINA 👵', dialogo:'Vi a tu hermano... fue atrás de la casa llorando. Ten cuidado con Fredi, aparece cada 30 segundos.'},
+ policia:{x:360,y:280,nombre:'POLICÍA 👮', dialogo:'Estamos buscando a tu hermano. Encontré su zapato cerca del edificio. Ve ahí, pero no te acerques a Fredi.'},
+ anciano:{x:60,y:250,nombre:'ANCIANO 🧔', dialogo:'Hijo... en el sótano del edificio hay algo. Necesitas la llave del sótano. Yo la escondí cerca de la carretera.'},
+ nina:{x:220,y:120,nombre:'NIÑA 👧', dialogo:'Tu hermano me dijo: "dile a mi hermano que lo perdono". Está en el edificio grande, ayúdalo.'},
+ hermano:{x:400,y:120,nombre:'HERMANO 🧍', dialogo:'hermano... ayúdame'}
+};
+let misiones=[
+ {n:1, txt:'📋 MISIÓN 1: Encuentra la HOJA BLANCA (papelito blanco) cerca de la casa. Dale a AGARRAR.'},
+ {n:2, txt:'📋 MISIÓN 2: Ve ATRÁS DE LA CASA (izquierda arriba, zona roja) y dale a AGARRAR.'},
+ {n:3, txt:'📋 MISIÓN 3: HABLA con la VECINA 👵 (izquierda, con gorro). Acércate y dale a HABLAR.'},
+ {n:4, txt:'📋 MISIÓN 4: Encuentra la LLAVE 🔑 amarilla arriba a la izquierda. AGARRAR.'},
+ {n:5, txt:'📋 MISIÓN 5: HABLA con el POLICÍA 👮 (abajo derecha).'},
+ {n:6, txt:'📋 MISIÓN 6: Encuentra la LINTERNA 🔦 arriba a la derecha. AGARRAR.'},
+ {n:7, txt:'📋 MISIÓN 7: HABLA con el ANCIANO 🧔 (abajo izquierda).'},
+ {n:8, txt:'📋 MISIÓN 8: Encuentra el ZAPATO 👟 de tu hermano en el medio. AGARRAR.'},
+ {n:9, txt:'📋 MISIÓN 9: HABLA con la NIÑA 👧 (cerca del centro arriba).'},
+ {n:10, txt:'📋 MISIÓN 10: Encuentra la LLAVE DEL SÓTANO 🗝️ abajo a la derecha, cerca de la carretera.'},
+ {n:11, txt:'📋 MISIÓN 11: Ve al EDIFICIO GRANDE (derecha arriba). Acércate a la puerta y dale a AGARRAR.'},
+ {n:12, txt:'📋 MISIÓN 12: ¡HABLA con tu HERMANO 🧍! Está en el edificio. Ve por él.'},
+];
+let misionActual=1;
+function setMision(){document.getElementById('mision').textContent=misiones[misionActual-1].txt; document.getElementById('mNum').textContent=misionActual;}
+setMision();
+function updateHUD(){document.getElementById('vidaTxt').textContent=vida; document.getElementById('vidaFill').style.width=vida+'%'; document.getElementById('timer').textContent=Math.max(0,timerFredi); document.getElementById('frediSt').textContent=frediVisible?'¡APARECIÓ!':'NO ESTÁ'; document.getElementById('frediSt').style.color=frediVisible?'red':'#ffcc00';}
+function mover(dx,dy){ if(jumpActivo) return; px=Math.max(12,Math.min(468,px+dx*velocidad)); py=Math.max(12,Math.min(348,py+dy*velocidad)); checkFredi(); checkHermano(); }
+document.addEventListener('keydown',e=>{ if(e.key=='ArrowUp') mover(0,-12); if(e.key=='ArrowDown') mover(0,12); if(e.key=='ArrowLeft') mover(-12,0); if(e.key=='ArrowRight') mover(12,0); if(e.key==' ') hablar(); if(e.key=='Enter') agarrar(); });
+function dist(x1,y1,x2,y2){return Math.hypot(x1-x2,y1-y2);}
+function checkFredi(){ if(frediVisible && dist(px,py,frediX,frediY)<42){ hacerJump(); } }
+function checkHermano(){ if(misionActual==12 && dist(px,py,npc.hermano.x,npc.hermano.y)<36){ iniciarFinal(); } }
+function hacerJump(){ if(jumpActivo) return; jumpActivo=true; if(!inmortal){ vida-=5; if(vida<0) vida=0; } updateHUD(); document.getElementById('jump').classList.add('on'); frediVisible=false; timerFredi=30; setTimeout(()=>{ document.getElementById('jump').classList.remove('on'); jumpActivo=false; if(vida<=0 && !inmortal){ alert('TE QUEDASTE SIN VIDA...'); location.reload(); } },1800); }
+function hablar(){
+  let cerca=null, dMin=999;
+  for(let k in npc){ if(k=='hermano' && misionActual!=12) continue; let d=dist(px,py,npc[k].x,npc[k].y); if(d<dMin){dMin=d; cerca=k;} }
+  if(!cerca || dMin>45){ alert('No hay nadie aquí para hablar. Acércate a una persona.'); return; }
+  let p=npc[cerca]; hablandoCon=cerca;
+  document.getElementById('diaNombre').textContent=p.nombre;
+  document.getElementById('diaTexto').textContent=p.dialogo;
+  document.getElementById('dialogo').style.display='block';
+}
+function cerrarDialogo(){
+  document.getElementById('dialogo').style.display='none';
+  if(hablandoCon=='vecina' && misionActual==3){ misionActual=4; setMision(); alert('✅ Misión 3 completada.'); }
+  if(hablandoCon=='policia' && misionActual==5){ misionActual=6; setMision(); }
+  if(hablandoCon=='anciano' && misionActual==7){ misionActual=8; setMision(); }
+  if(hablandoCon=='nina' && misionActual==9){ misionActual=10; setMision(); }
+  hablandoCon=null;
+}
+function agarrar(){
+  if(misionActual==1 && dist(px,py,objetos.nota.x,objetos.nota.y)<36 && !objetos.nota.tomada){
+    objetos.nota.tomada=true;
+    document.getElementById('notaTexto').textContent='Hola hermano está semana me e portado muy mal contigo me quiero disculpar porfavor ven a atrás de la casa.';
+    document.getElementById('nota').classList.add('on'); return;
+  }
+  if(misionActual==2 && dist(px,py,70,60)<50){ misionActual=3; setMision(); alert('✅ Misión 2 completada. Estás atrás de la casa.'); return; }
+  if(misionActual==4 && dist(px,py,objetos.llave.x,objetos.llave.y)<36){ objetos.llave.tomada=true; misionActual=5; setMision(); alert('✅ Llave encontrada.'); return; }
+  if(misionActual==6 && dist(px,py,objetos.linterna.x,objetos.linterna.y)<36){ objetos.linterna.tomada=true; misionActual=7; setMision(); alert('✅ Linterna encontrada.'); return; }
+  if(misionActual==8 && dist(px,py,objetos.zapato.x,objetos.zapato.y)<36){ objetos.zapato.tomada=true; misionActual=9; setMision(); alert('✅ Zapato encontrado.'); return; }
+  if(misionActual==10 && dist(px,py,objetos.llaveSotano.x,objetos.llaveSotano.y)<36){ objetos.llaveSotano.tomada=true; misionActual=11; setMision(); alert('✅ Llave del sótano encontrada.'); return; }
+  if(misionActual==11 && dist(px,py,400,120)<50){ misionActual=12; setMision(); alert('✅ Entraste al edificio. ¡Tu hermano está ahí!'); return; }
+  alert('Aquí no hay nada para agarrar. Sigue la misión de arriba.');
+}
+function cerrarNota(){ document.getElementById('nota').classList.remove('on'); if(misionActual==1){ misionActual=2; setMision(); } }
+function tapTitulo(){ taps++; if(taps>=5){ abrirPanel(); taps=0; } }
+let panelOpts=[
+ {t:'👑 1. SER INMORTAL ON/OFF', f:()=>{inmortal=!inmortal; vida=100; updateHUD(); return 'Inmortal: '+(inmortal?'ON':'OFF');}},
+ {t:'❤️ 2. VIDA 100', f:()=>{vida=100; updateHUD(); return 'Vida al 100';}},
+ {t:'❤️ 3. VIDA 999', f:()=>{vida=999; updateHUD(); return 'Vida 999';}},
+ {t:'⚡ 4. VELOCIDAD x2', f:()=>{velocidad=2; return 'Velocidad x2';}},
+ {t:'🐢 5. VELOCIDAD NORMAL', f:()=>{velocidad=1; return 'Velocidad normal';}},
+ {t:'👻 6. QUE FREDI NO APAREZCA', f:()=>{frediVisible=false; timerFredi=9999; return 'Fredi desactivado';}},
+ {t:'👻 7. QUE FREDI APAREZCA AHORA', f:()=>{frediVisible=true; frediX=px+40; frediY=py; return 'Fredi apareció';}},
+ {t:'⏭️ 8. SALTAR MISIÓN', f:()=>{misionActual=Math.min(12,misionActual+1); setMision(); return 'Misión '+misionActual;}},
+ {t:'🏁 9. IR AL FINAL', f:()=>{misionActual=12; setMision(); return 'Ve al edificio';}},
+ {t:'📦 10. COMPLETAR TODAS LAS MISIONES', f:()=>{misionActual=12; setMision(); return 'Todas listas';}},
+ {t:'🚀 11. TELETRANSPORTARME AL EDIFICIO', f:()=>{px=380; py=120; return 'Teleport edificio';}},
+ {t:'🏠 12. TELETRANSPORTARME A LA CASA', f:()=>{px=240; py=300; return 'Teleport casa';}},
+ {t:'👁️ 13. VER A FREDI SIEMPRE', f:()=>{frediVisible=true; timerFredi=9999; return 'Fredi visible';}},
+ {t:'🌑 14. MODO OSCURO EXTREMO', f:()=>{document.body.style.filter='brightness(0.5)'; return 'Oscuro';}},
+ {t:'☀️ 15. MODO CLARO', f:()=>{document.body.style.filter='brightness(1.2)'; return 'Claro';}},
+ {t:'🔄 16. REINICIAR JUEGO', f:()=>{location.reload(); return 'Reiniciando';}},
+ {t:'🎮 17. QUITAR JUMPSCARE', f:()=>{jumpActivo=true; setTimeout(()=>jumpActivo=false,100); return 'Sin jumpscare por 1 seg';}},
+ {t:'💬 18. HABLAR CON TODOS', f:()=>{for(let k in npc) alert(npc[k].nombre+': '+npc[k].dialogo); return 'Hablaste con todos';}},
+ {t:'🗺️ 19. MOSTRAR DONDE ESTÁ TODO', f:()=>{alert('Nota: 310,180 | Llave: 90,80 | Linterna: 400,80 | Zapato: 180,220 | Llave sótano: 420,280 | Hermano: edificio'); return 'Mapa mostrado';}},
+ {t:'🔓 20. DESBLOQUEAR FINAL', f:()=>{iniciarFinal(); return 'Final';}},
+ {t:'🎵 21. SONIDO TERROR (vibración)', f:()=>{if(navigator.vibrate) navigator.vibrate(500); return 'Vibración';}},
+ {t:'👻 22. FREDI GIGANTE', f:()=>{frediVisible=true; return 'Fredi gigante';}},
+ {t:'🧑 23. CAMBIAR MI PERSONAJE', f:()=>{alert('Ahora eres otro personaje pixel'); return 'Cambiado';}},
+ {t:'📸 24. MODO CÁMARA ANALÓGICA', f:()=>{document.body.style.filter='grayscale(1) contrast(1.5)'; return 'Filtro analógico';}},
+];
+function abrirPanel(){ let box=document.getElementById('panelBtns'); box.innerHTML=''; panelOpts.forEach((o,i)=>{ let b=document.createElement('button'); b.textContent=o.t; b.onclick=()=>{ let r=o.f(); b.textContent=o.t+' ✅ '+r; }; box.appendChild(b); }); document.getElementById('panel').classList.add('on'); }
+function cerrarPanel(){ document.getElementById('panel').classList.remove('on'); }
+setInterval(()=>{ if(!frediVisible && !jumpActivo && timerFredi<9000){ timerFredi--; if(timerFredi<=0){ frediVisible=true; frediX=50+Math.random()*380; frediY=50+Math.random()*260; updateHUD(); setTimeout(()=>{ if(frediVisible){frediVisible=false; timerFredi=30; updateHUD();} },8000); } } updateHUD(); },1000);
+function pixel(x,y,w,h,c){ ctx.fillStyle=c; ctx.fillRect(x,y,w,h); }
+function drawPerson(x,y,shirt,skin,hat){ pixel(x+4,y,4,4,skin); pixel(x+3,y+4,6,4,shirt); pixel(x+2,y+8,2,6,skin); pixel(x+8,y+8,2,6,skin); pixel(x+3,y+12,3,6,'#222'); pixel(x+6,y+12,3,6,'#222'); if(hat) pixel(x+2,y-2,8,3,hat); }
+function draw(){
+  ctx.fillStyle='#0a0a0a'; ctx.fillRect(0,0,480,360);
+  ctx.fillStyle='#222'; ctx.fillRect(0,180,480,36); ctx.fillRect(220,0,36,360);
+  ctx.fillStyle='#ffcc00'; for(let i=0;i<10;i++) ctx.fillRect(i*48+10,196,20,4);
+  for(let i=0;i<8;i++) ctx.fillRect(236,i*48+10,4,20);
+  ctx.fillStyle='#1a1a2e'; ctx.fillRect(320,20,140,90); ctx.fillStyle='#ffcc00'; for(let y=0;y<3;y++) for(let x2=0;x2<4;x2++) ctx.fillRect(330+x2*30,30+y*25,18,14);
+  ctx.fillStyle='#fff'; ctx.font='10px monospace'; ctx.fillText('EDIFICIO',350,15);
+  ctx.fillStyle='#2e1a1a'; ctx.fillRect(20,20,100,80); ctx.fillStyle='#ffcc00'; ctx.fillRect(30,40,18,14); ctx.fillRect(80,40,18,14);
+  ctx.fillStyle='#fff'; ctx.fillText('CASA',50,15);
+  ctx.fillStyle='#3a2a1a'; ctx.fillRect(130,230,160,70); ctx.fillStyle='#5a2a00'; ctx.fillRect(130,230,160,12);
+  ctx.fillStyle='#fff'; ctx.fillText('MI CASA',180,225);
+  ctx.strokeStyle='rgba(255,0,0,0.6)'; ctx.strokeRect(20,40,80,60);
+  ctx.fillStyle='red'; ctx.font='9px monospace'; ctx.fillText('ATRÁS',35,35);
+  if(misionActual==1) { ctx.fillStyle='#fff'; ctx.fillRect(objetos.nota.x,objetos.nota.y,8,10); }
+  if(misionActual==4) { ctx.fillStyle='#ffcc00'; ctx.fillRect(objetos.llave.x,objetos.llave.y,14,6); }
+  if(misionActual==6) { ctx.fillStyle='#ffcc00'; ctx.fillRect(objetos.linterna.x,objetos.linterna.y,10,6); }
+  if(misionActual==8) { ctx.fillStyle='#fff'; ctx.fillRect(objetos.zapato.x,objetos.zapato.y,12,6); }
+  if(misionActual==10) { ctx.fillStyle='#ffcc00'; ctx.fillRect(objetos.llaveSotano.x,objetos.llaveSotano.y,14,6); }
+  drawPerson(npc.vecina.x,npc.vecina.y,'#f66','#ffccaa','#888');
+  drawPerson(npc.policia.x,npc.policia.y,'#00f','#ffccaa','#00f');
+  drawPerson(npc.anciano.x,npc.anciano.y,'#888','#ffccaa','#fff');
+  drawPerson(npc.nina.x,npc.nina.y,'#f0f','#ffccaa','#f0f');
+  if(misionActual>=11) drawPerson(npc.hermano.x,npc.hermano.y,'#0f0','#ffccaa',null);
+  if(frediVisible){ ctx.fillStyle='rgba(255,0,0,0.2)'; ctx.fillRect(frediX-20,frediY-20,40,40); pixel(frediX-8,frediY-10,16,16,'#5a0000'); pixel(frediX-6,frediY-6,4,4,'red'); pixel(frediX+2,frediY-6,4,4,'red'); pixel(frediX-8,frediY+6,16,4,'#000'); ctx.fillStyle='red'; ctx.font='bold 8px monospace'; ctx.fillText('FREDI',frediX-14,frediY-24); }
+  drawPerson(px,py,'#00ffcc','#ffccaa',null);
+  ctx.fillStyle='#00ffcc'; ctx.font='8px monospace'; ctx.fillText('TÚ',px-6,py-8);
+  requestAnimationFrame(draw);
+}
+draw(); updateHUD();
+function iniciarFinal(){
+  let f=document.getElementById('final'); f.classList.add('on');
+  let txt=document.getElementById('finalTxt'), anim=document.getElementById('finalAnim');
+  txt.textContent='hermano... ayúdame'; anim.textContent='🧍‍♂️ 😨';
+  setTimeout(()=>{ txt.textContent='¡hermano! no te preocupes yo te ayudo'; anim.textContent='🧍‍♂️  🧑'; },3000);
+  setTimeout(()=>{ txt.textContent='HERMANO AYUDA'; anim.innerHTML='<div>🕳️</div><div>🧍‍♂️ ⬇️</div><p style="font-size:12px;color:#888">La trampilla se abrió... fondo oscuro...</p>'; },6000);
+  setTimeout(()=>{ anim.innerHTML='<div>🕳️</div><div style="opacity:0.2">🧍‍♂️</div>'; txt.textContent=''; },7500);
+  setTimeout(()=>{
+    document.getElementById('finalCred').style.display='block';
+    document.getElementById('finalCred').textContent='nkl-fin\n\nFelicidades acompletaste el juego, este juego es BETA y sigue en procesos en unos meses ya sale.\n\ncreadores:\nnkl-oficial.\nnkl-studios.\n\ncolaboradores:\nnadie.\n\nfecha programado del lanzamiento:\n1 de febrero a las 10 pm.\n\nfecha de patrocinio del juego:\n5 de febrero a las 10 am.';
+    document.getElementById('btnCerrarFinal').style.display='inline-block';
+    document.getElementById('btnReplay').style.display='inline-block';
+  },9500);
+}
+function cerrarFinal(){ document.getElementById('final').classList.remove('on'); }
+</script>
+</body>
+</html>
